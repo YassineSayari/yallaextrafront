@@ -681,6 +681,7 @@ const handleJobAction = async (jobId, action) => {
     if (!formData.dates.start) errors['dates.start'] = 'Date de début requise';
     if (formData.type !== 'CDI' && !formData.dates.end) 
       errors['dates.end'] = 'Date de fin requise pour CDD/Extra';
+    if (!formData.employer) errors.employer = 'Candidat ciblé requis';
     
     if (Object.keys(errors).length > 0) {
       console.log('Validation errors:', errors);
@@ -784,6 +785,7 @@ const getJobStatusText = (status) => {
   useEffect(() => {
     if (currentUser) {
       fetchJobs();
+      fetchUsers(); // Charger également les candidats pour la sélection immédiate
     }
   }, [currentUser]);
 
@@ -1148,6 +1150,144 @@ const getJobStatusText = (status) => {
                         </div>
                       </div>
                     </div>
+                  </div>
+                </div>
+
+                {/* Section 3: Targeted Candidates / Suggested Candidates */}
+                <div className="space-y-6 pt-10 border-t border-slate-100">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center">
+                        <Users className="w-4 h-4 text-blue-600" />
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-black text-slate-900">Candidats ciblés *</h3>
+                        <p className="text-xs text-slate-500 font-bold">Sélectionnez le candidat à qui envoyer cette offre</p>
+                      </div>
+                    </div>
+                    {formErrors.employer && (
+                      <span className="px-3 py-1.5 bg-rose-50 border border-rose-200 text-rose-600 text-xs font-black rounded-xl">
+                        {formErrors.employer}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="bg-slate-50/50 p-6 rounded-[2rem] border border-slate-200/60 space-y-6">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {/* Desired Position */}
+                      <div>
+                        <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Poste recherché</label>
+                        <FormDropdown 
+                          value={userFilters.desiredPosition || ''}
+                          onValueChange={(val) => setUserFilters(prev => ({ ...prev, desiredPosition: val }))}
+                          placeholder="Tous les postes"
+                          options={[
+                            { value: '', label: 'Tous les postes' },
+                            ...[
+                              'Acheteur', 'Commercial', 'Chef de cuisine', 'Chef pâtissier',
+                              'Chef de partie', 'Chef de salle', 'Chef de rang', 'Pizzaiolo',
+                              'Cuisinier', 'Pâtissier', 'Croissantier', 'Boulanger',
+                              'Comptoiriste', 'Barista', 'Barman', 'Maitre d\'hôtel',
+                              'Glacier', 'Food and beverage', 'Caissier', 'Gérant',
+                              'Serveur(se)', 'Commis', 'Commis de cuisine', 'Préparateur de Chicha',
+                              'Plongeur', 'Responsable de restauration', 'Livreur', 'Chauffeur', 'Autres'
+                            ].map(position => ({ value: position, label: position }))
+                          ]}
+                        />
+                      </div>
+
+                      {/* Geographic Zone */}
+                      <div>
+                        <label className="block text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">Zone géographique</label>
+                        <FormDropdown 
+                          value={userFilters.preferredZone || ''}
+                          onValueChange={(val) => setUserFilters(prev => ({ ...prev, preferredZone: val }))}
+                          placeholder="Toutes zones"
+                          options={[
+                            { value: '', label: 'Toutes zones' },
+                            ...[  
+                              'Banlieue nord (Marsa, Lac, kram…)', 'Soukra- Charguia-Aouina',
+                              'Centre-ville Tunis', 'Menzah Nasr, Ariana', 'Mannouba – Bardo',
+                              'Mnihla, Ettadhamen', 'Ben Arous', 'Nabeul', 'Hammamet', 'Bizerte',
+                              'Sousse', 'Sfax', 'Djerba', 'Zaghouane', 'Tabarka', 'Monastir',
+                              'Mahdi', 'Kairouan', 'Gabes', 'Medenine', 'Gafsa', 'Kasserine',
+                              'Tozeur', 'Kebili', 'Tataouine', 'Sebitla', 'Jendouba', 'Beja',
+                              'Kef', 'Sidi Bouzid', 'Autres'
+                            ].map(zone => ({ value: zone, label: zone }))
+                          ]}
+                        />
+                      </div>
+                    </div>
+
+                    <button 
+                      type="button"
+                      onClick={applyUserFilters}
+                      className="w-full flex items-center justify-center space-x-2 px-6 py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black shadow-lg transition-all"
+                    >
+                      <Search className="w-5 h-5" />
+                      <span>Rechercher des candidats</span>
+                    </button>
+
+                    {loadingUsers ? (
+                      <div className="flex justify-center py-8">
+                        <div className="w-10 h-10 border-4 border-slate-200 border-t-blue-600 rounded-full animate-spin"></div>
+                      </div>
+                    ) : usersError ? (
+                      <div className="text-rose-500 text-center font-bold py-4">{usersError}</div>
+                    ) : (
+                      <div className="space-y-3 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
+                        {users && users.length > 0 ? (
+                          users.map(user => {
+                            const isSelected = formData.employer === user._id;
+                            const userPhoto = getPhotoUrl(user);
+                            return (
+                              <div 
+                                key={user._id} 
+                                className={`flex items-center justify-between p-4 rounded-2xl border transition-all cursor-pointer ${
+                                  isSelected 
+                                    ? 'border-blue-500 bg-blue-50/50 shadow-md shadow-blue-50' 
+                                    : 'border-slate-100 bg-white hover:border-slate-300'
+                                }`}
+                                onClick={() => handleSelectEmployer(user)}
+                              >
+                                <div className="flex items-center space-x-4">
+                                  <div className="w-12 h-12 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 flex items-center justify-center">
+                                    {userPhoto ? (
+                                      <img 
+                                        src={userPhoto} 
+                                        alt={user.firstName} 
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      <User className="w-6 h-6 text-slate-400" />
+                                    )}
+                                  </div>
+                                  <div>
+                                    <h4 className="font-black text-slate-900 text-sm">
+                                      {user.firstName} {user.lastName}
+                                    </h4>
+                                    <p className="text-xs text-slate-500 font-bold">
+                                      {user.experience || 'Indépendant'} • {user.address || 'Ville non précisée'}
+                                    </p>
+                                  </div>
+                                </div>
+                                {isSelected && (
+                                  <div className="w-6 h-6 bg-blue-600 rounded-xl flex items-center justify-center shadow-md shadow-blue-100">
+                                    <svg className="w-3.5 h-3.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                                    </svg>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="text-center py-6 text-slate-400 font-bold text-sm bg-white border border-slate-100 rounded-2xl">
+                            Aucun candidat trouvé. Cliquez sur Rechercher pour afficher les profils.
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
